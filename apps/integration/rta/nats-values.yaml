@@ -1,0 +1,147 @@
+# Official NATS Helm chart values for the CMS integration JetStream cluster.
+# Chart 2.15.3. Operator mode, MEMORY resolver, JetStream, and required
+# client certificates (verify: true). User passwords are not configured.
+#
+# Create the secrets listed in README.md before this release can start.
+# Streams are created later by the rta-admin-init Job.
+
+fullnameOverride: nats
+
+tlsCA:
+  enabled: true
+  secretName: nats-ca
+  key: ca.crt
+
+config:
+  cluster:
+    enabled: true
+    replicas: 3
+    routeURLs:
+      useFQDN: true
+      k8sClusterDomain: cluster.local
+    tls:
+      enabled: true
+      secretName: nats-cluster-tls
+      merge:
+        handshake_first: true
+        verify: true
+        timeout: 2
+  jetstream:
+    enabled: true
+    fileStore:
+      pvc:
+        enabled: true
+        size: 10Gi
+    memoryStore:
+      enabled: true
+      maxSize: 1Gi
+    merge:
+      cipher: chacha
+      key: "<< $NATS_JS_KEY >>"
+  nats:
+    tls:
+      enabled: true
+      secretName: nats-client-tls
+      merge:
+        handshake_first: true
+        verify: true
+        timeout: 2
+  monitor:
+    enabled: true
+  merge:
+    operator: "<< $NATS_OPERATOR_JWT >>"
+    system_account: "<< $NATS_SYS_ACCOUNT >>"
+    resolver: MEMORY
+    resolver_preload:
+      "<< $NATS_SYS_ACCOUNT >>": "<< $NATS_SYS_ACCOUNT_JWT >>"
+      "<< $NATS_RTA_ACCOUNT >>": "<< $NATS_RTA_ACCOUNT_JWT >>"
+
+container:
+  env:
+    NATS_OPERATOR_JWT:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: operator-jwt
+    NATS_SYS_ACCOUNT:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: sys-account
+    NATS_SYS_ACCOUNT_JWT:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: sys-account-jwt
+    NATS_RTA_ACCOUNT:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: rta-account
+    NATS_RTA_ACCOUNT_JWT:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: rta-account-jwt
+    NATS_JS_KEY:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth
+          key: js-key
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+
+podTemplate:
+  topologySpreadConstraints:
+    kubernetes.io/hostname:
+      maxSkew: 1
+      whenUnsatisfiable: ScheduleAnyway
+
+service:
+  ports:
+    monitor:
+      enabled: false
+    cluster:
+      enabled: false
+
+promExporter:
+  enabled: false
+
+natsBox:
+  enabled: true
+  defaultContextName: admin
+  contexts:
+    default:
+      merge:
+        url: tls://nats:4222
+    admin:
+      creds:
+        secretName: rta-nats-admin
+        key: user.creds
+      tls:
+        secretName: rta-nats-admin
+        cert: tls.crt
+        key: tls.key
+      merge:
+        url: tls://nats:4222
+    sys:
+      creds:
+        secretName: nats-box-sys
+        key: user.creds
+      tls:
+        secretName: nats-box-sys
+        cert: tls.crt
+        key: tls.key
+      merge:
+        url: tls://nats:4222
+  container:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi

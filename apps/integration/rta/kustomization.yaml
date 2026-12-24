@@ -1,0 +1,38 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - nats-helmrepository.yaml
+  - nats-helmrelease.yaml
+  - rta-serviceaccount.yaml
+  - rta-deployment.yaml
+  - rta-service.yaml
+  - rta-pdb.yaml
+  - rta-admin-job.yaml
+  - conveyor-receiver-rta.yaml
+
+configMapGenerator:
+  - name: rta
+    files:
+      - rta.yaml=rta-config.yaml
+      - liveness.sh=rta-liveness.sh
+    options:
+      disableNameSuffixHash: true
+      labels:
+        app.kubernetes.io/name: rta
+        app.kubernetes.io/component: agent
+        app.kubernetes.io/part-of: rta
+  - name: nats-values
+    files:
+      - values.yaml=nats-values.yaml
+    options:
+      disableNameSuffixHash: true
+
+# Pin these before the cluster tracks this branch. Do not use latest.
+# ghcr.io/dynamic-entropy/rta publishes :<full sha>, :edge, and semver tags.
+# The daemon image must be built from dynamic-entropy/rucio branch rta.
+images:
+  - name: ghcr.io/dynamic-entropy/rta
+    newTag: edge
+  - name: ghcr.io/dynamic-entropy/rucio-daemons
+    newTag: rta

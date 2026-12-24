@@ -13,6 +13,13 @@ reaper:
 
 conveyorTransferSubmitter:
   threads: 1
+  extraSecretMounts:
+    - secretFullName: rucio-nats
+      volumeName: rucio-nats
+      mountPath: /opt/rucio/etc/rucio-nats
+    - secretFullName: nats-ca
+      volumeName: nats-ca
+      mountPath: /opt/rucio/etc/nats-ca
 
 podLabels:
   rucioInstance: "int"
@@ -26,10 +33,21 @@ config:
     queue: "/topic/cms.rucio.tracer"
   conveyor:
     use_preparer: "True"
-    transfertool: "fts3,globus"
+    # rta is tried first for eligible davs hops. fts3 stays configured so
+    # rollout is per-RSE via rta_enabled=True. Tape, globus, and RSEs
+    # without rta_enabled continue to use FTS3.
+    transfertool: "rta,fts3,globus"
     transfertype: "bulk"
     scheme: "srm,gsiftp,root,http,https,globus"
     globus_auth_app: "CMSRucioProduction"
+  rta:
+    nats_servers: "tls://nats.rucio.svc.cluster.local:4222"
+    nats_creds: "/opt/rucio/etc/rucio-nats/user.creds"
+    tls_ca: "/opt/rucio/etc/nats-ca/ca.crt"
+    tls_cert: "/opt/rucio/etc/rucio-nats/tls.crt"
+    tls_key: "/opt/rucio/etc/rucio-nats/tls.key"
+    cluster_name: "rta"
+    jobs_max_age: "86400"
 
 conveyorPoller:
   config:

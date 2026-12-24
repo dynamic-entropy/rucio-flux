@@ -15,6 +15,7 @@ resources:
   - ../options/globus-daemons
   - ../base/rucio-newui
   - ../base/patches
+  - rta
 
 configMapGenerator:
   - name: instance-rucio-server

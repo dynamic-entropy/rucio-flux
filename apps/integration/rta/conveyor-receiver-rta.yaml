@@ -1,0 +1,87 @@
+# Stock rucio-daemons chart 41.1.1 has no conveyor-receiver-rta toggle.
+# This Deployment uses the same daemon image, Helm-generated common
+# config, and Rucio NATS mTLS + .creds mounts as conveyor-submitter.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conveyor-receiver-rta
+  labels:
+    app: daemons-conveyor-receiver-rta
+    app-group: daemons
+    rucio-daemon: conveyor-receiver-rta
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: daemons-conveyor-receiver-rta
+  template:
+    metadata:
+      labels:
+        app: daemons-conveyor-receiver-rta
+        app-group: daemons
+        rucio-daemon: conveyor-receiver-rta
+        rucioInstance: int
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: rucio-daemons
+          image: ghcr.io/dynamic-entropy/rucio-daemons:rta
+          imagePullPolicy: Always
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: RUCIO_OVERRIDE_CONFIGS
+              value: /opt/rucio/etc/conf.d/
+            - name: RUCIO_DAEMON
+              value: conveyor-receiver-rta
+            - name: RUCIO_DAEMON_ARGS
+              value: --total-threads 1 --vo def
+            - name: X509_USER_PROXY
+              value: /opt/proxy/x509up
+          volumeMounts:
+            - name: config-common
+              mountPath: /opt/rucio/etc/conf.d/10_common.json
+              subPath: common.json
+            - name: proxy-volume
+              mountPath: /opt/proxy
+            - name: idpsecrets
+              mountPath: /opt/rucio/etc/idpsecrets.json
+              subPath: idpsecrets.json
+            - name: rucio-nats
+              mountPath: /opt/rucio/etc/rucio-nats
+              readOnly: true
+            - name: nats-ca
+              mountPath: /opt/rucio/etc/nats-ca
+              readOnly: true
+            - name: grid-cern-ch
+              mountPath: /cvmfs/grid.cern.ch
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: config-common
+          secret:
+            secretName: daemons.config.common
+        - name: proxy-volume
+          secret:
+            secretName: server-rucio-x509up
+        - name: idpsecrets
+          secret:
+            secretName: idpsecrets
+        - name: rucio-nats
+          secret:
+            secretName: rucio-nats
+        - name: nats-ca
+          secret:
+            secretName: nats-ca
+        - name: grid-cern-ch
+          persistentVolumeClaim:
+            claimName: csi-cvmfs-grid-pvc

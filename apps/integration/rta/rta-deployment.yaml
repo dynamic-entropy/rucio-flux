@@ -1,0 +1,151 @@
+# Fixed replica count. Autoscaling is intentionally omitted.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rta
+  labels:
+    app.kubernetes.io/name: rta
+    app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: rta
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rta
+      app.kubernetes.io/component: agent
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rta
+        app.kubernetes.io/component: agent
+        app.kubernetes.io/part-of: rta
+        rucioInstance: int
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9464"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: rta
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 660
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: rta
+              app.kubernetes.io/component: agent
+      containers:
+        - name: rta
+          image: ghcr.io/dynamic-entropy/rta:edge
+          imagePullPolicy: IfNotPresent
+          args: ["run", "--config", "/etc/rta/rta.yaml"]
+          ports:
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: RTA_AGENT_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          volumeMounts:
+            - name: config
+              mountPath: /etc/rta
+              readOnly: true
+            - name: nats-tls
+              mountPath: /etc/rta/nats-tls
+              readOnly: true
+            - name: nats-auth
+              mountPath: /etc/rta/nats-auth
+              readOnly: true
+            - name: grid-cern-ch
+              mountPath: /cvmfs/grid.cern.ch
+              readOnly: true
+            - name: live
+              mountPath: /var/run/rta
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            exec:
+              command: ["/bin/sh", "/etc/rta/liveness.sh"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "/etc/rta/liveness.sh"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "/etc/rta/liveness.sh"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 1
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              memory: 4Gi
+          terminationMessagePolicy: FallbackToLogsOnError
+      volumes:
+        - name: config
+          configMap:
+            name: rta
+            defaultMode: 0555
+            items:
+              - key: rta.yaml
+                path: rta.yaml
+              - key: liveness.sh
+                path: liveness.sh
+        - name: nats-tls
+          projected:
+            sources:
+              - secret:
+                  name: nats-ca
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - secret:
+                  name: rta-nats
+                  items:
+                    - key: tls.crt
+                      path: tls.crt
+                    - key: tls.key
+                      path: tls.key
+        - name: nats-auth
+          secret:
+            secretName: rta-nats
+            items:
+              - key: user.creds
+                path: user.creds
+        - name: grid-cern-ch
+          persistentVolumeClaim:
+            claimName: csi-cvmfs-grid-pvc
+        - name: live
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

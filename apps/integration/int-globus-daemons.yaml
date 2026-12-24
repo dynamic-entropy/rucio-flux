@@ -43,6 +43,7 @@ conveyorTransferSubmitter:
   bulk: 50
   groupBulk: 50
   sourceStrategy: "throughput"
+  extraSecretMounts: []
   config:
     conveyor:
       transfertool: "globus,fts3"

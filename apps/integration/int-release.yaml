@@ -1,5 +1,18 @@
 image:
+  # Current CMS integration daemon/server tag. Leave this in place until
+  # the rta-branch images are published and the cluster is ready to switch.
   tag: release-39.0.0.cms1
+  # Switch daemons (and matching server images, if needed) to the
+  # dynamic-entropy/rucio rta-branch build before enabling rta_enabled
+  # on any RSE. Example:
+  # repository: ghcr.io/dynamic-entropy/rucio-daemons
+  # tag: rta
+  # pullPolicy: Always
+
+# Uncomment when pulling private ghcr.io images:
+# imagePullSecrets:
+#   - name: ghcr-pull
+
 ftsRenewal:
   image:
     tag: 39.0.0

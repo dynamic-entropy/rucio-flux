@@ -1,0 +1,14 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rta
+  labels:
+    app.kubernetes.io/name: rta
+    app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: rta
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rta
+      app.kubernetes.io/component: agent
